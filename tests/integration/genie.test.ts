@@ -38,11 +38,16 @@ afterAll(async () => {
 
 function chat(userId: string) {
   const conversationId = randomUUID();
-  return async (text: string, moves: Player | ReturnType<Player>[]) => {
+  return async (message: string, moves: Player | ReturnType<Player>[]) => {
     player = Array.isArray(moves) ? (step) => moves[step] ?? { say: 'Done.' } : moves;
     seenPrompts.length = 0;
     toolChoices.length = 0;
-    const response = await runTurn({ userId, conversationId, text, signal: new AbortController().signal });
+    const response = await runTurn({
+      userId,
+      conversationId,
+      text: message,
+      signal: new AbortController().signal,
+    });
     await response.text();
     const last = (await loadMessages(userId, conversationId)).at(-1);
     const calls = (last?.parts ?? []).flatMap((part) =>
@@ -50,7 +55,8 @@ function chat(userId: string) {
         ? [{ tool: getToolName(part), outcome: part.output as ToolOutcome }]
         : [],
     );
-    return { calls, first: calls[0]?.outcome };
+    const text = (last?.parts ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
+    return { calls, first: calls[0]?.outcome, text };
   };
 }
 
@@ -199,6 +205,24 @@ it('must use a tool before it may talk about food', async () => {
   expect(toolChoices[0]).toEqual({ type: 'required' });
   await say('tell me more', [{ say: 'The first one is mild.' }]);
   expect(toolChoices[0]).toEqual({ type: 'auto' });
+});
+
+it('survives a model that writes prose where a tool call was required', async () => {
+  const say = chat(await makeUser());
+  const { calls, text } = await say('write me a python function', [{ say: 'def sort(items): ...' }]);
+  expect(calls.map((call) => call.tool)).toEqual(['ask_user']);
+  expect(calls[0]?.outcome).toMatchObject({
+    data: { question: 'I can only help with food on Twiggy. What would you like to eat?' },
+  });
+  expect(text).not.toContain('def sort');
+});
+
+it('does not run the same lookup twice in one turn', async () => {
+  const say = chat(await makeUser({ diet: 'veg' }));
+  const search = { call: 'search_restaurants', args: { query: 'butter chicken' } };
+  const { calls } = await say('get me a butter chicken', [search, search]);
+  expect(calls.map((call) => code(call.outcome))).toEqual(['OK', 'VALIDATION_FAILED']);
+  expect(JSON.stringify(calls[0])).toContain('Only they can change that');
 });
 
 it('has to act on an order request, and code previews the result', async () => {

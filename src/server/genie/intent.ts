@@ -10,7 +10,7 @@ const NUMBER = 'one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|char
 const REQUEST = new RegExp(
   [
     // "order", "get me", "I want", "I'll have"
-    String.raw`\b(?:order|buy|get (?:me|us)|bring (?:me|us)|send (?:me|us)|give (?:me|us)|add|i(?:'d| would) like|i(?:'ll| will) (?:have|take)|i (?:want|need)|we (?:want|need)|place an? order)\b`,
+    String.raw`\b(?:order|buy|(?:just )?get (?:me|us|the|an?|one|it)|bring (?:me|us)|send (?:me|us)|give (?:me|us)|add|i(?:'d| would) like|i(?:'ll| will) (?:have|take)|i (?:want|need)|we (?:want|need)|place an? order)\b`,
     // "mangwa do", "bhej do", "chahiye"
     String.raw`\b(?:mangwa\w*|manga|mangao|bhej\w*|khila\w*|la do|de do|dedo|chahiye|chaiye)\b`,
     // "chicken biryani for two", "egg fried rice please"

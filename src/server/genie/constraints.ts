@@ -100,6 +100,12 @@ function readMaxTotal(text: string): number | null {
   return limit;
 }
 
+const LIFTS_LIMIT =
+  /\b(?:forget|ignore|drop|remove|skip|lift|scrap)\s+(?:about\s+)?(?:the|my|that)?\s*(?:\w+\s+)?(?:limit|budget|cap)\b|\bno\s+(?:\w+\s+)?(?:limit|cap)\b|\b(?:limit|budget|price|money)\s+(?:does\s?n[o']?t|is\s?n[o']?t|is not|does not|no longer)\s+(?:matter|an? (?:issue|problem))|\b(?:any|whatever)\s+(?:the\s+)?(?:price|budget|cost)\b|\b(?:limit|budget)\s+(?:hatao|chhodo|chodo|bhool jao|ki (?:chinta|tension) (?:nahi|mat))|\bkoi (?:limit|budget) nahi/i;
+
+/** "forget the limit": the user takes their own number back. Diet and allergens can never be lifted here. */
+export const liftsLimit = (text: string) => LIFTS_LIMIT.test(text);
+
 export function readConstraints(text: string): ConversationConstraints {
   return { avoidAllergens: readAllergens(text), diet: readDiet(text), maxTotal: readMaxTotal(text) };
 }

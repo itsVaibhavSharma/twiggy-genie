@@ -26,6 +26,7 @@ import { clarifyingQuestion } from './clarify';
 import {
   type ConversationConstraints,
   isAffirmative,
+  liftsLimit,
   mergeConstraints,
   readConstraints,
 } from './constraints';
@@ -35,6 +36,7 @@ import { replyLanguage } from './language';
 import { genieModel } from './model';
 import { nextStep, type PastCall } from './next-step';
 import { SYSTEM_PROMPT, stateBlock } from './prompt';
+import { requireTool } from './required-tool';
 import { loadMessages, openConversation, recordRun, runsToday, saveConstraints, saveMessage } from './store';
 import { genieTools, type TurnGuard } from './tools';
 import { nothingToActOn } from './vague';
@@ -71,7 +73,8 @@ function lastConfirmationId(history: StoredMessage[]): string | null {
 
 /**
  * Updates the limits for this order. When the last preview failed on the spending limit, a plain yes is
- * the user agreeing to go over it, so the limit is lifted by code and not by the model's judgement.
+ * the user agreeing to go over it, so the limit is lifted by code and not by the model's judgement. So is
+ * a limit the user takes back in words.
  */
 function nextConstraints(
   known: ConversationConstraints,
@@ -83,7 +86,8 @@ function nextConstraints(
     (call) => !call.outcome.ok && call.outcome.error.code === 'SPENDING_LIMIT_EXCEEDED',
   );
   const ordered = last.some((call) => call.outcome.ok && call.outcome.data.placed === true);
-  const base = (hitLimit && isAffirmative(text)) || ordered ? { ...known, maxTotal: null } : known;
+  const base =
+    (hitLimit && isAffirmative(text)) || ordered || liftsLimit(text) ? { ...known, maxTotal: null } : known;
   return mergeConstraints(base, readConstraints(text));
 }
 
@@ -189,6 +193,10 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
       ungrounded && cart.lines.length === 0 && nothingToActOn(text)
         ? await clarifyingQuestion({ userId, text, cart, language })
         : null;
+    const insteadOfProse = async () => ({
+      toolName: 'ask_user',
+      args: await clarifyingQuestion({ userId, text, cart, language, offTopic: true }),
+    });
 
     const result = streamText({
       model,
@@ -206,12 +214,12 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
           return { model: directCall('place_order', { confirmation_id: confirmed.id }) };
         }
         if (stepNumber === 0 && clarify) return { model: directCall('ask_user', clarify) };
-        if (stepNumber === 0 && ungrounded) return { toolChoice: 'required' };
+        if (stepNumber === 0 && ungrounded) return { model: requireTool(model, insteadOfProse) };
         // Always leave room for an answer in words.
         if (stepNumber === MAX_STEPS - 1) return { toolChoice: 'none' };
         const next = nextStep(steps.flatMap(finishedCalls), { text, ordering });
         if (next === 'preview') return { model: directCall('preview_order', {}) };
-        return { toolChoice: next === 'act' ? 'required' : 'auto' };
+        return next === 'act' ? { model: requireTool(model) } : { toolChoice: 'auto' };
       },
       onError: ({ error }) => logger.error({ err: error, conversationId }, 'genie turn failed'),
     });

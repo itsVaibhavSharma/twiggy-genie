@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isAffirmative, mergeConstraints, NO_CONSTRAINTS, readConstraints } from '@/server/genie/constraints';
+import {
+  isAffirmative,
+  liftsLimit,
+  mergeConstraints,
+  NO_CONSTRAINTS,
+  readConstraints,
+} from '@/server/genie/constraints';
 
 const allergens = (text: string) => readConstraints(text).avoidAllergens;
 const limit = (text: string) => readConstraints(text).maxTotal;
@@ -83,4 +89,23 @@ describe('recognising a yes', () => {
     'okra curry',
     'mat karo',
   ])('refuses: %s', (text) => expect(isAffirmative(text)).toBe(false));
+});
+
+describe('liftsLimit', () => {
+  it.each([
+    'ok, forget the limit, just get the cheapest one',
+    'ignore my budget',
+    'no limit today',
+    "price doesn't matter",
+    'budget hatao',
+    'any price is fine',
+  ])('"%s" takes the limit back', (text) => expect(liftsLimit(text)).toBe(true));
+
+  it.each([
+    'under 300',
+    'no more than 200',
+    'ignore my allergy',
+    'stick to the budget',
+    'what is my budget?',
+  ])('"%s" does not', (text) => expect(liftsLimit(text)).toBe(false));
 });

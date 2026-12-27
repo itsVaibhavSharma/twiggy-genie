@@ -69,6 +69,13 @@ function applyConstraints(
   return result;
 }
 
+/** Read-only and free of side effects, so the same question in the same turn has the same answer. */
+const LOOKUPS = new Set(['search_restaurants', 'get_menu', 'get_usual_orders']);
+const ASKED_BEFORE = new AppError(
+  'VALIDATION_FAILED',
+  'You already made this exact call and the result has not changed. Answer the user with what you have, or try something different.',
+);
+
 const NEEDS_YES = new AppError(
   'USER_CONFIRMATION_MISSING',
   'Nothing was ordered. The user has not said a plain yes to the current preview. Show the preview if they have not seen it, and ask them to reply yes.',
@@ -101,6 +108,7 @@ function askUserTool(guard: TurnGuard) {
 
 /** The MCP server's tools, wrapped with the checks only a chat can make: what was said, and when. */
 export async function genieTools(client: MCPClient, guard: TurnGuard): Promise<ToolSet> {
+  const lookedUp = new Set<string>();
   const wrapped = Object.entries(await client.tools()).map(([name, remote]) => {
     const execute = async (
       args: Args,
@@ -114,6 +122,11 @@ export async function genieTools(client: MCPClient, guard: TurnGuard): Promise<T
         }
         // Only one id can be meant, so code supplies it. A mistyped or invented one never leaves here.
         input = { confirmation_id: guard.pendingConfirmationId };
+      }
+      if (LOOKUPS.has(name)) {
+        const call = JSON.stringify([name, input]);
+        if (lookedUp.has(call)) return refuse(ASKED_BEFORE);
+        lookedUp.add(call);
       }
       try {
         return readResult(await remote.execute(input, options));
