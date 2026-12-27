@@ -13,7 +13,7 @@ import {
   toUIMessageStream,
 } from 'ai';
 import type { GenieMessage, StoredMessage } from '@/lib/chat-types';
-import { isToolOutcome, type ToolOutcome } from '@/lib/tool-outcome';
+import { isToolOutcome } from '@/lib/tool-outcome';
 import { issueToken } from '@/server/auth/tokens';
 import { loadCart } from '@/server/commerce/cart';
 import { liveConfirmation } from '@/server/commerce/checkout';
@@ -30,8 +30,10 @@ import {
   readConstraints,
 } from './constraints';
 import { directCall } from './direct-call';
+import { asksToOrder } from './intent';
 import { replyLanguage } from './language';
 import { genieModel } from './model';
+import { nextStep, type PastCall } from './next-step';
 import { SYSTEM_PROMPT, stateBlock } from './prompt';
 import { loadMessages, openConversation, recordRun, runsToday, saveConstraints, saveMessage } from './store';
 import { genieTools, type TurnGuard } from './tools';
@@ -41,11 +43,6 @@ const MAX_STEPS = 10;
 const DAILY_TURNS = 300;
 /** Enough for "the second one" to make sense, short enough to stay fast. */
 const HISTORY_MESSAGES = 24;
-
-interface PastCall {
-  tool: string;
-  outcome: ToolOutcome;
-}
 
 function toolCalls(message: StoredMessage | undefined): PastCall[] {
   if (message?.role !== 'assistant') return [];
@@ -89,6 +86,11 @@ function nextConstraints(
   const base = (hitLimit && isAffirmative(text)) || ordered ? { ...known, maxTotal: null } : known;
   return mergeConstraints(base, readConstraints(text));
 }
+
+const finishedCalls = ({ toolResults }: { toolResults: { toolName: string; output: unknown }[] }) =>
+  toolResults.flatMap(({ toolName, output }): PastCall[] =>
+    isToolOutcome(output) ? [{ tool: toolName, outcome: output }] : [],
+  );
 
 const questionAsked: StopCondition<ToolSet> = ({ steps }) =>
   steps
@@ -136,7 +138,9 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
   };
 
   const language = replyLanguage([...history.filter((message) => message.role === 'user').map(textOf), text]);
+  const ordering = asksToOrder(text);
   const state = stateBlock({
+    ordering,
     language,
     profile,
     cart,
@@ -196,7 +200,7 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
       maxRetries: 1,
       abortSignal: signal,
       stopWhen: [isStepCount(MAX_STEPS), questionAsked],
-      prepareStep: ({ stepNumber }) => {
+      prepareStep: ({ stepNumber, steps }) => {
         if (stepNumber === 0 && confirmed) {
           // A plain yes to a live preview has one meaning, so no model is asked what to do.
           return { model: directCall('place_order', { confirmation_id: confirmed.id }) };
@@ -205,7 +209,9 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
         if (stepNumber === 0 && ungrounded) return { toolChoice: 'required' };
         // Always leave room for an answer in words.
         if (stepNumber === MAX_STEPS - 1) return { toolChoice: 'none' };
-        return { toolChoice: 'auto' };
+        const next = nextStep(steps.flatMap(finishedCalls), { text, ordering });
+        if (next === 'preview') return { model: directCall('preview_order', {}) };
+        return { toolChoice: next === 'act' ? 'required' : 'auto' };
       },
       onError: ({ error }) => logger.error({ err: error, conversationId }, 'genie turn failed'),
     });

@@ -73,7 +73,7 @@ const RENDERERS: Record<string, (result: Json) => string> = {
       cart(result.cart as Json),
       `confirmation_id: ${result.confirmation_id}`,
       result.needs_second_confirmation ? 'Above ₹2,000, so a second yes will be needed after the first.' : '',
-      'The user sees this as a card. In one or two sentences, give the dish, quantity, restaurant, total and time, mention any warning, and ask whether to place it. Do not place it now.',
+      'These dishes are in the cart now and the user sees this as a card. Do not offer to search or add them. In one or two sentences, give the dish, quantity, restaurant, total and time, mention any warning, and ask whether to place it. Do not place it now.',
     ]
       .filter(Boolean)
       .join('\n');

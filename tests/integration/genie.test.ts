@@ -63,9 +63,8 @@ describe('a model that tries to skip the user', () => {
     const say = chat(userId);
     const { calls } = await say('order a mysore masala dosa', (step, { prompt }) => {
       if (step === 0) return { call: 'add_to_cart', args: { dish_id: 'D0001' } };
-      if (step === 1) return { call: 'preview_order' };
       const id = JSON.stringify(prompt).match(/cnf_[a-z0-9]+/)?.[0] ?? 'missing';
-      return step === 2 ? { call: 'place_order', args: { confirmation_id: id } } : { say: 'Sorry.' };
+      return step === 1 ? { call: 'place_order', args: { confirmation_id: id } } : { say: 'Sorry.' };
     });
     expect(calls.map((call) => code(call.outcome))).toEqual(['OK', 'OK', 'USER_CONFIRMATION_MISSING']);
     expect(await placedOrders(userId)).toHaveLength(0);
@@ -200,6 +199,23 @@ it('must use a tool before it may talk about food', async () => {
   expect(toolChoices[0]).toEqual({ type: 'required' });
   await say('tell me more', [{ say: 'The first one is mild.' }]);
   expect(toolChoices[0]).toEqual({ type: 'auto' });
+});
+
+it('has to act on an order request, and code previews the result', async () => {
+  const say = chat(await makeUser());
+  const { calls } = await say('order a mysore masala dosa', [
+    { call: 'search_restaurants', args: { query: 'mysore masala dosa' } },
+    { call: 'add_to_cart', args: { dish_id: 'D0001' } },
+    { say: 'Shall I place it?' },
+  ]);
+  expect(calls.map((call) => call.tool)).toEqual(['search_restaurants', 'add_to_cart', 'preview_order']);
+  expect(seenPrompts[0]).toContain('request: the user asked you to order');
+  const required = { type: 'required' };
+  // The model was asked three times. The preview between the second and the third needed no model.
+  expect(toolChoices).toEqual([required, required, { type: 'auto' }]);
+
+  await say('what desserts do they have?', [{ call: 'search_restaurants', args: { query: 'dessert' } }]);
+  expect(toolChoices).toEqual([{ type: 'auto' }, { type: 'auto' }]);
 });
 
 it('recovers after a turn that broke in the middle of a tool call', async () => {
