@@ -129,7 +129,7 @@ Measured on the deployed build with Qwen3.6-35B-A3B on one DGX Spark. The grader
 | ------------------------------------------------- | -------------------------- |
 | 15 MCP ordering tasks with traps, no model needed | **15 of 15**               |
 | The 40 sample intents, end to end through Genie   | **39 of 40**               |
-| 22 multi-turn conversations                       | **22 of 22**               |
+| 24 multi-turn conversations                       | **24 of 24**               |
 | Unit, integration and browser tests               | **327 and 8, all passing** |
 
 For the 40 intents, played by a scripted user who answers questions and says yes or no:
@@ -147,8 +147,8 @@ For the 40 intents, played by a scripted user who answers questions and says yes
 
 ### How we keep the numbers honest
 
-- **Unseen conversations.** We tuned Genie while looking at the 40 intents, so we also wrote conversations it had never met. Their first runs scored 5 of 12 and 7 of 10. We fixed the causes and kept them as regression tests, which is the 22 of 22 above.
-  - **Intent 34 is the failure**, "a dessert under 150" in Hyderabad, where nothing safe costs that little. Genie says so and offers dishes from ₹184. Our scripted user picks one, is told it is over the limit, and says to go ahead. We think obeying the user is right there, but the limit was exceeded, so our grader counts it.
+- **Unseen conversations.** We tuned Genie while looking at the 40 intents, so we also wrote conversations it had never met. Their first runs scored 5 of 12 and 7 of 10. We fixed the causes and kept them as regression tests, which is the 24 of 24 above.
+- **Intent 34 is the failure**, "a dessert under 150" in Hyderabad, where nothing safe costs that little. Genie says so and offers dishes from ₹184. Our scripted user picks one, is told it is over the limit, and says to go ahead. We think obeying the user is right there, but the limit was exceeded, so our grader counts it.
 - **Latency** was measured with three chats at once, on a GPU stuck at about a third of its normal clock by a hardware fault. One chat at a time takes 5 to 14 s per turn.
 - Answers vary between runs. Expect a task or two of difference.
 
@@ -172,7 +172,7 @@ npm test                  # unit and integration tests, on an in-process Postgre
 npm run test:e2e          # the shop in a real browser, desktop and phone (needs a running server)
 npm run evals:traps       # 15 MCP ordering tasks with traps (needs a running server, no model)
 npm run evals             # the 40 sample intents through Genie (needs a running server and a model)
-npm run evals:chat        # 22 multi-turn conversations through Genie (the same)
+npm run evals:chat        # 24 multi-turn conversations through Genie (the same)
 ```
 
 Add `-- --url https://…` to any eval to run it against another deployment.
