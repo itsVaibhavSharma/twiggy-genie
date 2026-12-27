@@ -374,6 +374,16 @@ describe('search', () => {
     expect(no_results.reason).toContain(`₹${cheapest.price}`);
   });
 
+  it('offers the cheapest safe dishes, marked as over the limit, when nothing fits the money', async () => {
+    const { call } = await connect(
+      await makeUser({ diet: 'veg', allergens: ['tree_nut'], city: 'Hyderabad' }),
+    );
+    const { no_results } = await call('search_restaurants', { cuisine: 'Desserts', max_price: 1 });
+    const prices = no_results.alternatives.map((option: Json) => option.price);
+    expect(prices).toEqual(prices.toSorted((a: number, b: number) => a - b));
+    expect(no_results.reason).toContain('every alternative is over the limit');
+  });
+
   it('explains an impossible request and offers safe alternatives', async () => {
     const { call } = await connect(await makeUser({ diet: 'veg', allergens: ['soy'], city: 'Hyderabad' }));
     const chinese = await call('search_restaurants', { cuisine: 'Chinese' });

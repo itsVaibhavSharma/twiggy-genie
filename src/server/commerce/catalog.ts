@@ -182,16 +182,18 @@ function closestTo(wanted: Candidate[], pool: Candidate[], limit: number): Candi
     (cuisines.size > 0 && !cuisines.has(candidate.restaurant.cuisine) ? 3 : 0) +
     (wanted.length > 0 ? Math.abs(candidate.dish.spiceLevel - heat) * 0.5 : 0) -
     appeal(candidate) * 0.5;
+  return differentDishes(pool.toSorted((a, b) => distance(a) - distance(b))).slice(0, limit);
+}
+
+/** Keeps the first of every dish, so a short list is not four sizes of the same thing. */
+function differentDishes(candidates: Candidate[]): Candidate[] {
   const seen = new Set<string>();
-  return pool
-    .toSorted((a, b) => distance(a) - distance(b))
-    .filter(({ dish }) => {
-      const base = baseName(dish.name);
-      if (seen.has(base)) return false;
-      seen.add(base);
-      return true;
-    })
-    .slice(0, limit);
+  return candidates.filter(({ dish }) => {
+    const base = baseName(dish.name);
+    if (seen.has(base)) return false;
+    seen.add(base);
+    return true;
+  });
 }
 
 /** "Masala Dosa (Large)" and "Masala Dosa" are the same idea for the purpose of variety. */
@@ -251,6 +253,8 @@ function nearestMiss(misses: Record<'price' | 'eta', Candidate[]>): SearchResult
   return null;
 }
 
+const ALTERNATIVES = 4;
+
 /** Gives up on words, then speed, then price. Never on allergens, diet or opening hours. */
 function alternativesFor(
   wanted: Candidate[],
@@ -259,11 +263,17 @@ function alternativesFor(
   shopper: Shopper,
 ): Candidate[] {
   const { vegOnly, maxPrice, maxEtaMinutes } = filters;
-  for (const relaxed of [{ vegOnly, maxPrice, maxEtaMinutes }, { vegOnly, maxPrice }, { vegOnly }]) {
-    const pool = all.filter((candidate) => failingFilters(candidate, relaxed, shopper).length === 0);
-    if (pool.length > 0) return closestTo(wanted, pool, 4);
+  const passing = (relaxed: SearchFilters) =>
+    all.filter((candidate) => failingFilters(candidate, relaxed, shopper).length === 0);
+  for (const relaxed of [
+    { vegOnly, maxPrice, maxEtaMinutes },
+    { vegOnly, maxPrice },
+  ]) {
+    const pool = passing(relaxed);
+    if (pool.length > 0) return closestTo(wanted, pool, ALTERNATIVES);
   }
-  return [];
+  // Nothing safe fits the money, so the least over it matters more than the most alike.
+  return differentDishes(passing({ vegOnly }).toSorted(COMPARATORS.price)).slice(0, ALTERNATIVES);
 }
 
 /** What to offer when a specific dish was refused. */

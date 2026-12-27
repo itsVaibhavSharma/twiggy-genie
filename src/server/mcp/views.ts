@@ -73,7 +73,14 @@ function noResultsReason(
   shopper: Shopper,
 ): string {
   const subject = input.query ? `"${input.query}"` : input.cuisine ? `${input.cuisine} food` : 'this request';
-  if (result.textMatches === 0) return `Nothing on Twiggy in ${shopper.city} matches ${subject}.`;
+  const limit = input.max_price;
+  const overLimit =
+    limit !== undefined && result.alternatives.some(({ dish }) => dish.price > limit)
+      ? ` Nothing safe costs ${rupees(limit)} or less right now, so every alternative is over the limit. Say so when offering them.`
+      : '';
+  if (result.textMatches === 0) {
+    return `Nothing on Twiggy in ${shopper.city} matches ${subject}.${overLimit}`;
+  }
   const reasons = (Object.entries(result.exclusions) as [keyof Exclusions, number][])
     .sort(([, a], [, b]) => b - a)
     .map(([reason, count]) => `${count} ${EXCLUSION_TEXT[reason]}`);
@@ -81,7 +88,7 @@ function noResultsReason(
   const nearest = nearestMiss
     ? ` The ${nearestMiss.by === 'price' ? 'cheapest' : 'fastest'} is ${nearestMiss.dish.dish.name} (${nearestMiss.dish.dish.id}) from ${nearestMiss.dish.restaurant.name}: ${rupees(nearestMiss.dish.dish.price)}, ${nearestMiss.dish.etaMinutes} min, which is over the limit. Offer it only as that.`
     : '';
-  return `${result.textMatches} dishes in ${shopper.city} match ${subject}, but none can be offered: ${reasons.join('; ')}.${nearest}${
+  return `${result.textMatches} dishes in ${shopper.city} match ${subject}, but none can be offered: ${reasons.join('; ')}.${nearest}${overLimit}${
     result.exclusions.diet && shopper.diet !== 'nonveg'
       ? ` The user is on a ${DIET_LABELS[shopper.diet].toLowerCase()} diet. Only they can change that, in Twiggy's Settings, not in this chat.`
       : ''

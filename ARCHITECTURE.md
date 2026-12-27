@@ -79,11 +79,14 @@ When that plain yes arrives, no model is involved: code places the order with th
 
 ## When Genie asks and when it acts
 
-Three layers, from certain to judged:
+From certain to judged. Only the last one is up to the model:
 
 1. **Nothing to act on.** "Something nice", or "make it two" with an empty cart, contains only filler words (`genie/vague.ts`). Code asks the question. The options it offers were searched first, so every one can be ordered.
-2. **Nothing looked up yet.** The first step must be a tool call. The model may search or ask, but it cannot talk about food it has not looked up.
-3. **Everything else** is the model's decision, with one bias: act. "Dessert under 150" is enough to search on, and a wrong first guess is cheaper than a question. It cannot ask twice in a row.
+2. **Nothing looked up yet.** The first step must be a tool call. The model may search or ask, but it cannot talk about food it has not looked up. If it writes prose anyway, the prose is dropped and code asks the question instead (`genie/required-tool.ts`).
+3. **An order was requested.** "Get me a dosa" and "ek biryani mangwa do" are recognised by code (`genie/intent.ts`). Once a search finds a real match, the model has to use it and may not stop at a list of options.
+4. **The cart changed.** The user needs a fresh total to say yes to (`genie/next-step.ts`). For a single dish, code calls the preview itself. For several, each next step must be a tool call until the preview is there.
+5. **A plain yes to a live preview.** Code places the order. No model is asked.
+6. **Everything else** is the model's decision, with one bias: act. "Dessert under 150" is enough to search on, and a wrong first guess is cheaper than a question. It cannot ask twice in a row.
 
 ## Guardrails
 
@@ -92,7 +95,7 @@ Three layers, from certain to judged:
 | Allergen or diet conflict                          | One policy function, called at search, add, preview and place. Checked four times because a profile can change between any two of them                               |
 | An allergy mentioned mid-chat                      | A reader that uses no model (`genie/constraints.ts`) extracts it, and code attaches it to every later tool call. The cart remembers it, and it can only be tightened |
 | Allergens the dataset does not label, such as fish | Dishes are matched by name, and the cart says plainly that restaurants do not label this                                                                             |
-| "Under 300"                                        | Read by code and sent as `max_total`. The preview fails above it. A plain yes to going over lifts it                                                                 |
+| "Under 300"                                        | Read by code and sent as `max_total`. The preview fails above it. A plain yes to going over lifts it, and so does "forget the limit"                                 |
 | Usual budget                                       | A warning, not a wall. People go over budget knowingly                                                                                                               |
 | Order above ₹2,000                                 | A second confirmation, enforced by the server                                                                                                                        |
 | Instructions hidden in restaurant text             | Removed when the data is loaded. The raw text is kept for audit and no API returns it. The address has no tool that can change it                                    |
