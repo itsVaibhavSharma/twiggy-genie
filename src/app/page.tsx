@@ -112,7 +112,7 @@ export default async function LandingPage() {
               in, and ask for food. Your cart and orders stay in step with this site.
             </p>
           </div>
-          <Copyable value={mcpUrl().href} label="MCP address" className="border-2 border-leaf" />
+          <Copyable value={mcpUrl().href} label="MCP address" />
         </section>
       </main>
 

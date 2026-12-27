@@ -4,15 +4,11 @@ import { Check, CircleX } from 'lucide-react';
 import { useState } from 'react';
 import { api, messageOf } from '@/lib/api';
 import { ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus, rupees } from '@/lib/domain';
+import { timeOfDay } from '@/lib/time';
 import type { Order } from '@/server/commerce/orders';
 import { useLive } from './live';
 import { Button, cx } from './ui';
 
-const TIME = new Intl.DateTimeFormat('en-IN', {
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZone: 'Asia/Kolkata',
-});
 const JOURNEY = ORDER_STATUSES.filter((status) => status !== 'CANCELLED');
 
 /** An order that keeps itself current. In chat, this is what turns a reply into live tracking. */
@@ -108,7 +104,7 @@ function Stop({
       <span className={cx('flex-1', at ? 'font-medium' : 'text-muted')}>{ORDER_STATUS_LABELS[status]}</span>
       {at && (
         <time dateTime={at} className="text-muted tabular-nums">
-          {TIME.format(new Date(at))}
+          {timeOfDay(at)}
         </time>
       )}
     </li>

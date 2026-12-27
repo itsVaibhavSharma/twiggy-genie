@@ -18,6 +18,7 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx src/server/db/setup.ts",
     "evals": "tsx evals/run.ts",

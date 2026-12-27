@@ -59,7 +59,7 @@ export default async function ConnectPage() {
       intro="Your other assistants can use the same cart, the same orders and the same safety rules as Genie."
     >
       <h2 className="mb-1.5 font-semibold">Your MCP address</h2>
-      <Copyable value={url} label="address" className="border-2 border-leaf" />
+      <Copyable value={url} label="address" />
 
       <div className="mt-8 divide-y divide-line border-line border-y">
         {guides(url).map(({ app, steps, code }) => (
