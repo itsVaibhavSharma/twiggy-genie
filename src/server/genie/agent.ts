@@ -6,7 +6,6 @@ import {
   getToolName,
   isStepCount,
   isToolUIPart,
-  type ModelMessage,
   pruneMessages,
   type StopCondition,
   streamText,
@@ -29,10 +28,13 @@ import {
   mergeConstraints,
   readConstraints,
 } from './constraints';
+import { directCall } from './direct-call';
+import { replyLanguage } from './language';
 import { genieModel } from './model';
 import { SYSTEM_PROMPT, stateBlock } from './prompt';
 import { loadMessages, openConversation, recordRun, runsToday, saveConstraints, saveMessage } from './store';
 import { genieTools, type TurnGuard } from './tools';
+import { nothingToActOn } from './vague';
 
 const MAX_STEPS = 10;
 const DAILY_TURNS = 300;
@@ -52,6 +54,9 @@ function toolCalls(message: StoredMessage | undefined): PastCall[] {
       : [],
   );
 }
+
+const textOf = (message: StoredMessage) =>
+  message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
 
 /** The last confirmation id the user was shown, read from what the tools returned, not what the model said. */
 function lastConfirmationId(history: StoredMessage[]): string | null {
@@ -82,14 +87,6 @@ function nextConstraints(
   const ordered = last.some((call) => call.outcome.ok && call.outcome.data.placed === true);
   const base = (hitLimit && isAffirmative(text)) || ordered ? { ...known, maxTotal: null } : known;
   return mergeConstraints(base, readConstraints(text));
-}
-
-function appendState(messages: ModelMessage[], state: string): ModelMessage[] {
-  const last = messages.at(-1);
-  if (last?.role !== 'user') throw new Error('A turn must end with the user message');
-  const content =
-    typeof last.content === 'string' ? [{ type: 'text' as const, text: last.content }] : last.content;
-  return [...messages.slice(0, -1), { ...last, content: [...content, { type: 'text', text: state }] }];
 }
 
 const questionAsked: StopCondition<ToolSet> = ({ steps }) =>
@@ -134,9 +131,26 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
     pendingConfirmationId: pending?.id ?? null,
     userSaidYes: isAffirmative(text),
     alreadyAsked: toolCalls(history.at(-1)).some((call) => call.tool === 'ask_user' && call.outcome.ok),
+    usualBudget: profile.defaultBudget,
   };
 
-  const userMessage: StoredMessage = { id: generateId(), role: 'user', parts: [{ type: 'text', text }] };
+  const state = stateBlock({
+    language: replyLanguage([...history.filter((message) => message.role === 'user').map(textOf), text]),
+    profile,
+    cart,
+    lastOrder: lastOrder ?? null,
+    constraints,
+    pending,
+    now: new Date(),
+  });
+  const userMessage: StoredMessage = {
+    id: generateId(),
+    role: 'user',
+    parts: [
+      { type: 'text', text },
+      { type: 'data-state', data: state },
+    ],
+  };
   await saveConstraints(conversationId, constraints);
   await saveMessage(conversationId, userMessage);
 
@@ -149,25 +163,28 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
   try {
     const tools = await genieTools(client, guard);
     const messages = pruneMessages({
-      messages: await convertToModelMessages([...history.slice(-HISTORY_MESSAGES), userMessage], { tools }),
+      messages: await convertToModelMessages<GenieMessage>(
+        [...history.slice(-HISTORY_MESSAGES), userMessage],
+        {
+          tools,
+          // A turn that was stopped mid-call left a call without a result. Models reject those.
+          ignoreIncompleteToolCalls: true,
+          convertDataPart: (part) => ({ type: 'text', text: part.data }),
+        },
+      ),
       reasoning: 'all',
       toolCalls: 'before-last-12-messages',
       emptyMessages: 'remove',
     });
-    const state = stateBlock({
-      profile,
-      cart,
-      lastOrder: lastOrder ?? null,
-      constraints,
-      pending,
-      now: new Date(),
-    });
-    const confirming = guard.userSaidYes && pending !== null;
+    const confirmed = guard.userSaidYes ? pending : null;
+    // Before any tool has run, everything the model could say about food would be made up.
+    const ungrounded = toolCalls(history.at(-1)).length === 0;
+    const mustAsk = ungrounded && cart.lines.length === 0 && nothingToActOn(text);
 
     const result = streamText({
       model,
       instructions: SYSTEM_PROMPT,
-      messages: appendState(messages, state),
+      messages,
       tools,
       temperature: 0.2,
       maxOutputTokens: 900,
@@ -175,8 +192,12 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
       abortSignal: signal,
       stopWhen: [isStepCount(MAX_STEPS), questionAsked],
       prepareStep: ({ stepNumber }) => {
-        // A plain yes to a live preview has one meaning, so there is nothing for the model to decide.
-        if (stepNumber === 0 && confirming) return { toolChoice: { type: 'tool', toolName: 'place_order' } };
+        if (stepNumber === 0 && confirmed) {
+          // A plain yes to a live preview has one meaning, so no model is asked what to do.
+          return { model: directCall('place_order', { confirmation_id: confirmed.id }) };
+        }
+        if (stepNumber === 0 && mustAsk) return { toolChoice: { type: 'tool', toolName: 'ask_user' } };
+        if (stepNumber === 0 && ungrounded) return { toolChoice: 'required' };
         // Always leave room for an answer in words.
         if (stepNumber === MAX_STEPS - 1) return { toolChoice: 'none' };
         return { toolChoice: 'auto' };

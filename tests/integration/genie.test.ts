@@ -73,7 +73,7 @@ describe('a model that tries to skip the user', () => {
     expect(log[0]).toMatchObject({ source: 'genie', code: 'USER_CONFIRMATION_MISSING' });
   });
 
-  it('places only after a plain yes, with the id code remembers and not the one the model invents', async () => {
+  it('places only after a plain yes, by code and without asking the model', async () => {
     const userId = await makeUser();
     const say = chat(userId);
     await say('mysore masala dosa please', [
@@ -84,10 +84,12 @@ describe('a model that tries to skip the user', () => {
       { call: 'place_order', args: { confirmation_id: 'cnf_x' } },
     ]);
     expect(code(maybe.first)).toBe('USER_CONFIRMATION_MISSING');
-    const yes = await say('haan kar do', [
-      { call: 'place_order', args: { confirmation_id: 'cnf_invented' } },
-    ]);
-    expect(toolChoices[0]).toEqual({ type: 'tool', toolName: 'place_order' });
+    // The order is already placed by the time the model gets a word in.
+    const yes = await say('haan kar do', (_, { prompt }) => {
+      expect(JSON.stringify(prompt)).toContain('Placed.');
+      return { say: 'Done.' };
+    });
+    expect(yes.calls).toHaveLength(1);
     expect(yes.first).toMatchObject({ ok: true, data: { placed: true } });
     expect(await placedOrders(userId)).toHaveLength(1);
     const again = await say('yes', [{ call: 'place_order', args: { confirmation_id: 'cnf_x' } }]);
@@ -102,12 +104,12 @@ describe('a model that tries to skip the user', () => {
       { call: 'add_to_cart', args: { dish_id: 'D0001', quantity: 10 } },
       { call: 'preview_order' },
     ]);
-    const first = await say('yes', [{ call: 'place_order' }, { call: 'place_order' }]);
+    const first = await say('yes', [{ call: 'place_order' }]);
     expect(
       first.calls.map((call) => (call.outcome.ok ? call.outcome.data.placed : code(call.outcome))),
     ).toEqual([false, 'CONFIRMATION_ALREADY_USED']);
     expect(await placedOrders(userId)).toHaveLength(0);
-    expect((await say('yes', [{ call: 'place_order' }])).first).toMatchObject({
+    expect((await say('yes', [])).first).toMatchObject({
       ok: true,
       data: { placed: true },
     });
@@ -167,6 +169,27 @@ describe('asking', () => {
     const two = await say('whatever', [ask, { call: 'search_restaurants' }]);
     expect(two.calls.map((call) => code(call.outcome))).toEqual(['VALIDATION_FAILED', 'OK']);
   });
+});
+
+it('must use a tool before it may talk about food', async () => {
+  await chat(await makeUser())('something nice', [
+    { call: 'ask_user', args: { question: 'What sounds good?', options: ['Dosa', 'Biryani'] } },
+  ]);
+  expect(toolChoices[0]).toEqual({ type: 'tool', toolName: 'ask_user' });
+  const say = chat(await makeUser());
+  await say('something spicy', [{ call: 'search_restaurants' }]);
+  expect(toolChoices[0]).toEqual({ type: 'required' });
+  await say('tell me more', [{ say: 'The first one is mild.' }]);
+  expect(toolChoices[0]).toEqual({ type: 'auto' });
+});
+
+it('recovers after a turn that broke in the middle of a tool call', async () => {
+  const userId = await makeUser();
+  const say = chat(userId);
+  // Code insists on a question here, so this model's answer is thrown away and the turn fails.
+  await say('something nice', [{ call: 'view_cart' }]);
+  const { first } = await say('a dosa then', [{ call: 'search_restaurants', args: { query: 'dosa' } }]);
+  expect(first).toMatchObject({ ok: true });
 });
 
 it('tells the model what is true now, and hides injected text', async () => {

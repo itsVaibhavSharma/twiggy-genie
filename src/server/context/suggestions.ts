@@ -80,12 +80,13 @@ const LIMIT = 4;
 
 /** Starters for an empty chat. Each one is searched first, so nobody is offered something they cannot have. */
 export async function suggestionsFor(userId: string, now = new Date()) {
-  const { shopper } = await getShopper(userId);
+  const { shopper, profile } = await getShopper(userId);
   const [weather, [usual]] = await Promise.all([
     currentWeather(shopper.city as City),
     getUsuals(userId, undefined, 1),
   ]);
   const suggestions: Suggestion[] = [];
+  const offered = new Set<string>();
   if (usual?.orderable) {
     suggestions.push({
       prompt: `My usual from ${usual.restaurantName}`,
@@ -98,9 +99,11 @@ export async function suggestionsFor(userId: string, now = new Date()) {
     ...FALLBACKS,
   ]) {
     if (suggestions.length >= LIMIT) break;
-    const { restaurants, exactMatch } = await search({ ...filters, limit: 1 }, shopper);
+    const maxPrice = filters.maxPrice ?? profile.defaultBudget ?? undefined;
+    const { restaurants, exactMatch } = await search({ ...filters, maxPrice, limit: 1 }, shopper);
     const best = restaurants[0]?.dishes[0];
-    if (!best || !exactMatch) continue;
+    if (!best || !exactMatch || offered.has(best.dish.id)) continue;
+    offered.add(best.dish.id);
     suggestions.push({
       prompt,
       detail: `${best.dish.name}, ${rupees(best.dish.price)}, ${best.etaMinutes} min`,

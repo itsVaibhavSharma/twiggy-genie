@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+:root {
+  --ground: #edf2e8;
+  --surface: #fbfdf8;
+  --raised: #ffffff;
+  --ink: #15231b;
+  --muted: #55665b;
+  --line: #d3dccd;
+  --leaf: #0d4a2d;
+  --leaf-deep: #093620;
+  --on-leaf: #eef6e9;
+  --on-leaf-muted: #a9c6b3;
+  --haldi: #f4b81c;
+  --haldi-soft: #fdf0c8;
+  --on-haldi: #2a1f00;
+  --mirchi: #b92c18;
+  --mirchi-soft: #fbe6e1;
+  --link: #0d5c37;
+  --paper: #fffef9;
+  --paper-ink: #1d1f1a;
+  --paper-muted: #66675d;
+  --paper-line: #cfccbd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0c1510;
+    --surface: #121e17;
+    --raised: #18271e;
+    --ink: #e8f0e6;
+    --muted: #9db0a3;
+    --line: #2a3c31;
+    --leaf: #0f3a26;
+    --leaf-deep: #09251a;
+    --haldi-soft: #3a2f0c;
+    --mirchi: #f08b78;
+    --mirchi-soft: #3b1a14;
+    --link: #8fd3ab;
+    --paper: #f7f4e8;
+  }
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-leaf: var(--leaf);
+  --color-leaf-deep: var(--leaf-deep);
+  --color-on-leaf: var(--on-leaf);
+  --color-on-leaf-muted: var(--on-leaf-muted);
+  --color-haldi: var(--haldi);
+  --color-haldi-soft: var(--haldi-soft);
+  --color-on-haldi: var(--on-haldi);
+  --color-mirchi: var(--mirchi);
+  --color-mirchi-soft: var(--mirchi-soft);
+  --color-link: var(--link);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-muted: var(--paper-muted);
+  --color-paper-line: var(--paper-line);
+  --font-sans: var(--font-anek), var(--font-anek-devanagari), system-ui, sans-serif;
+  --font-ticket: var(--font-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    line-height: 1.1;
+  }
+  :focus-visible {
+    outline: 3px solid var(--haldi);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+}
+
+/* Anek has a width axis: wide and heavy for headlines, normal for reading. */
+@utility display {
+  font-stretch: 118%;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+/* The ticket: torn top and bottom edges, like paper off a kitchen printer. */
+@utility ticket {
+  --tooth: 7px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(var(--tooth) * 2) 51%
+    repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2)
+    51% repeat-x;
+}
+
+@utility ticket-rule {
+  border-top: 1.5px dashed var(--paper-line);
+}
+
+@keyframes print {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@utility animate-print {
+  animation: print 260ms ease-out;
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.35;
+  }
+}
+@utility animate-wait {
+  animation: wait 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore-start lint/complexity/noImportantStyles: a motion preference must beat every component */
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+    /* biome-ignore-end lint/complexity/noImportantStyles: a motion preference must beat every component */
+  }
+}

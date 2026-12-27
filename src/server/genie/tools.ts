@@ -19,6 +19,8 @@ export interface TurnGuard {
   userSaidYes: boolean;
   /** Whether Genie's previous message was already a clarifying question. */
   alreadyAsked: boolean;
+  /** The profile's usual budget. Going over it is a warning, never a refusal. */
+  usualBudget: number | null;
 }
 
 type Args = Record<string, unknown>;
@@ -49,7 +51,7 @@ const smaller = (a: unknown, b: number) => (typeof a === 'number' && a > 0 ? Mat
 function applyConstraints(
   name: string,
   args: Args,
-  { avoidAllergens, diet, maxTotal }: ConversationConstraints,
+  { constraints: { avoidAllergens, diet, maxTotal }, usualBudget }: TurnGuard,
 ): Args {
   const result = { ...args };
   if (name === 'search_restaurants' || name === 'add_to_cart') {
@@ -60,6 +62,9 @@ function applyConstraints(
   if (maxTotal !== null) {
     if (name === 'search_restaurants') result.max_price = smaller(args.max_price, maxTotal);
     if (name === 'preview_order') result.max_total = smaller(args.max_total, maxTotal);
+  } else if (name === 'preview_order' && Number(args.max_total) === usualBudget) {
+    // Models like to pass the usual budget as if the user had set a limit for this order.
+    delete result.max_total;
   }
   return result;
 }
@@ -101,7 +106,7 @@ export async function genieTools(client: MCPClient, guard: TurnGuard): Promise<T
       args: Args,
       options: Parameters<typeof remote.execute>[1],
     ): Promise<ToolOutcome> => {
-      let input = applyConstraints(name, args, guard.constraints);
+      let input = applyConstraints(name, args, guard);
       if (name === 'place_order') {
         if (!guard.userSaidYes || !guard.pendingConfirmationId) {
           await recordIfGuardrail(guard.userId, 'genie', NEEDS_YES);
