@@ -22,6 +22,7 @@ import { getProfile } from '@/server/commerce/profile';
 import { mcpInternalUrl } from '@/server/core/env';
 import { AppError } from '@/server/core/errors';
 import { logger } from '@/server/core/logger';
+import { clarifyingQuestion } from './clarify';
 import {
   type ConversationConstraints,
   isAffirmative,
@@ -134,8 +135,9 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
     usualBudget: profile.defaultBudget,
   };
 
+  const language = replyLanguage([...history.filter((message) => message.role === 'user').map(textOf), text]);
   const state = stateBlock({
-    language: replyLanguage([...history.filter((message) => message.role === 'user').map(textOf), text]),
+    language,
     profile,
     cart,
     lastOrder: lastOrder ?? null,
@@ -179,7 +181,10 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
     const confirmed = guard.userSaidYes ? pending : null;
     // Before any tool has run, everything the model could say about food would be made up.
     const ungrounded = toolCalls(history.at(-1)).length === 0;
-    const mustAsk = ungrounded && cart.lines.length === 0 && nothingToActOn(text);
+    const clarify =
+      ungrounded && cart.lines.length === 0 && nothingToActOn(text)
+        ? await clarifyingQuestion({ userId, text, cart, language })
+        : null;
 
     const result = streamText({
       model,
@@ -196,7 +201,7 @@ export async function runTurn({ userId, conversationId, text, signal }: TurnInpu
           // A plain yes to a live preview has one meaning, so no model is asked what to do.
           return { model: directCall('place_order', { confirmation_id: confirmed.id }) };
         }
-        if (stepNumber === 0 && mustAsk) return { toolChoice: { type: 'tool', toolName: 'ask_user' } };
+        if (stepNumber === 0 && clarify) return { model: directCall('ask_user', clarify) };
         if (stepNumber === 0 && ungrounded) return { toolChoice: 'required' };
         // Always leave room for an answer in words.
         if (stepNumber === MAX_STEPS - 1) return { toolChoice: 'none' };

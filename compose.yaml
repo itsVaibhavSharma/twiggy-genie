@@ -1,0 +1,77 @@
+# The whole product: Postgres, a one-off migrate-and-seed step, and the app.
+#
+#   cp .env.example .env    # set APP_SECRET, POSTGRES_PASSWORD, APP_URL and the model settings
+#   docker compose up -d --build
+#
+# The app listens on localhost only. Put a tunnel or reverse proxy in front of it, or start the bundled
+# Cloudflare tunnel with: docker compose --profile tunnel up -d
+
+name: twiggy-genie
+
+x-app: &app
+  image: twiggy-genie:latest
+  build: .
+  restart: unless-stopped
+  env_file: .env
+  read_only: true
+  tmpfs: [/tmp, /app/.next/cache]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [twiggy]
+
+x-database-url: &database-url postgres://twiggy:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/twiggy
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: twiggy
+      POSTGRES_DB: twiggy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [twiggy]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U twiggy -d twiggy]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  setup:
+    <<: *app
+    command: [node, setup.mjs]
+    restart: "no"
+    healthcheck: { disable: true }
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *app
+    environment:
+      DATABASE_URL: *database-url
+      PORT: "3000"
+    ports: ["127.0.0.1:${HOST_PORT:-3000}:3000"]
+    # Lets the app reach a model server that runs on the host.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 1g
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks: [twiggy]
+    depends_on:
+      app: { condition: service_healthy }
+
+networks:
+  twiggy:
+
+volumes:
+  db:

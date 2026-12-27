@@ -1,0 +1,13 @@
+.git
+.github
+.next
+node_modules
+dist
+.env
+.env.*
+!.env.example
+evals/results
+tests
+*.md
+._*
+.DS_Store
