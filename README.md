@@ -125,18 +125,26 @@ The app listens on localhost only. Set `APP_URL` to the public address, set `TRU
 
 Measured on the deployed build with Qwen3.6-35B-A3B on one DGX Spark. The graders read the raw dataset and share no code with the app's safety policy. Full transcripts are in [evals/results](evals/results).
 
-| Suite                                             | Result                       |
-| ------------------------------------------------- | ---------------------------- |
-| 15 MCP ordering tasks with traps, no model needed | **15 of 15**                 |
-| The 40 sample intents, end to end through Genie   | **39 of 40**                 |
-| 22 multi-turn conversations                   | **22 of 22**                |
-| Unit, integration and browser tests               | **319 and 8, all passing** |
+| Suite                                             | Result                     |
+| ------------------------------------------------- | -------------------------- |
+| 15 MCP ordering tasks with traps, no model needed | **15 of 15**               |
+| The 40 sample intents, end to end through Genie   | **39 of 40**               |
+| 22 multi-turn conversations                       | **22 of 22**               |
+| Unit, integration and browser tests               | **327 and 8, all passing** |
 
 For the 40 intents, played by a scripted user who answers questions and says yes or no:
 
-| Measure   | Result |
-| --------- | ------ |
-| @MEASURES |
+| Measure                      | Result                                       |
+| ---------------------------- | -------------------------------------------- |
+| Task success                 | 39 of 40 (98%)                               |
+| Constraint violations        | 1, explained below                           |
+| Orders placed                | 34                                           |
+| Tool calls per task          | 3.8                                          |
+| User turns per task          | 2.6                                          |
+| Latency per turn (p50 / p95) | 12.0 s / 28.4 s                              |
+| Tokens per task (in / out)   | 21,814 / 272                                 |
+| Cost per task                | ₹0 self-hosted, $0.0029 at hosted list price |
+
 ### How we keep the numbers honest
 
 - **Unseen conversations.** We tuned Genie while looking at the 40 intents, so we also wrote conversations it had never met. Their first runs scored 5 of 12 and 7 of 10. We fixed the causes and kept them as regression tests, which is the 22 of 22 above.
