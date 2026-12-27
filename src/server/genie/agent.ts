@@ -13,6 +13,7 @@ import {
   toUIMessageStream,
 } from 'ai';
 import type { GenieMessage, StoredMessage } from '@/lib/chat-types';
+import { plainText } from '@/lib/plain-text';
 import { isToolOutcome } from '@/lib/tool-outcome';
 import { issueToken } from '@/server/auth/tokens';
 import { loadCart } from '@/server/commerce/cart';
@@ -23,13 +24,8 @@ import { mcpInternalUrl } from '@/server/core/env';
 import { AppError } from '@/server/core/errors';
 import { logger } from '@/server/core/logger';
 import { clarifyingQuestion } from './clarify';
-import {
-  type ConversationConstraints,
-  isAffirmative,
-  liftsLimit,
-  mergeConstraints,
-  readConstraints,
-} from './constraints';
+import { isAffirmative } from './consent';
+import { type ConversationConstraints, liftsLimit, mergeConstraints, readConstraints } from './constraints';
 import { directCall } from './direct-call';
 import { asksToOrder } from './intent';
 import { replyLanguage } from './language';
@@ -111,7 +107,8 @@ export interface TurnInput {
 }
 
 /** Runs one chat turn and returns it as a stream the browser can render while it happens. */
-export async function runTurn({ userId, conversationId, text, signal }: TurnInput): Promise<Response> {
+export async function runTurn({ userId, conversationId, signal, ...input }: TurnInput): Promise<Response> {
+  const text = plainText(input.text);
   const startedAt = Date.now();
   if ((await runsToday(userId)) >= DAILY_TURNS) {
     throw new AppError(

@@ -18,6 +18,7 @@ describe('asksToOrder', () => {
     'mujhe dosa chahiye',
     'मुझे पनीर चाहिए',
     'get me my usual again',
+    'actually I want a gulab jamun instead of that',
     'ok order the paneer butter masala',
     'ok, forget the limit, just get the cheapest one',
   ])('"%s" is an order', (text) => expect(asksToOrder(text)).toBe(true));

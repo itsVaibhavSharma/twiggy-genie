@@ -22,10 +22,17 @@ const LIST = `(?:${PLAIN})(?:\\s*(?:,|and|or|&|aur|ya)\\s*(?:no\\s+)?(?:${PLAIN}
 
 const AVOID_PATTERNS: readonly RegExp[] = [
   new RegExp(
-    `\\b(?:no|without|avoid|avoiding|bina|minus|skip(?: the)?|can'?t (?:eat|have)|cannot (?:eat|have)|don'?t (?:eat|have))\\s+(?:any\\s+)?(${LIST})\\b`,
+    `\\b(?:no|without|avoid|avoiding|bina|minus|skip(?: the)?|leave out(?: the)?|(?:can'?t|cannot|can not) (?:eat|have|do|take|digest|tolerate)|(?:don'?t|do not) (?:eat|have|add|put|use|want))\\s+(?:any\\s+)?(${LIST})\\b`,
     'gi',
   ),
-  new RegExp(`\\b(${LIST})[\\s-]*(?:free|allergy|allergic|allergies|se allergy|mat dalna|nahi+n?)\\b`, 'gi'),
+  new RegExp(
+    `\\b(${LIST})[\\s-]*(?:free|allergy|allergic|allergies|intoleran(?:t|ce)|se allergy|mat dalna|nahi+n?)\\b`,
+    'gi',
+  ),
+  new RegExp(
+    `\\b(${LIST})\\s+(?:makes?|gives?|will make)\\s+(?:me|us|him|her|them|my \\w+)\\s+(?:\\w+\\s+)?(?:sick|ill|hives|a rash|rashes|itchy|swell)\\b`,
+    'gi',
+  ),
 ];
 /** After "allergic to", anything goes, including things the catalogue has no label for. */
 const ALLERGIC_TO =
@@ -80,7 +87,7 @@ const NOT_MONEY = String.raw`(?!\s*(?:min|mins|minutes?|hrs?|hours?|km|kms|peopl
 const PER_HEAD =
   /^\s*(?:₹|rs\.?|rupees|bucks)?\s*(?:each|apiece|per\s+(?:person|head|plate|dish|item)|a\s+head|\/\s*(?:person|head))/i;
 const LIMIT_BEFORE = new RegExp(
-  String.raw`\b(?:under|below|less than|within|up ?to|max(?:imum)?(?: of)?|(?:not|no) more than|at most|budget(?: of| is| hai)?|limit(?: of| is)?)\s*:?\s*(?:₹|rs\.?|inr|rupees)?\s*(\d[\d,]*(?:\.\d+)?)(k)?\b${NOT_MONEY}`,
+  String.raw`\b(?:under|below|less than|within|up ?to|max(?:imum)?(?: of)?|(?:not|no) more than|at most|budget(?: of| is| hai)?|limit(?: of| is| to)?)\s*:?\s*(?:₹|rs\.?|inr|rupees)?\s*(\d[\d,]*(?:\.\d+)?)(k)?\b${NOT_MONEY}`,
   'gi',
 );
 const LIMIT_AFTER =
@@ -101,7 +108,7 @@ function readMaxTotal(text: string): number | null {
 }
 
 const LIFTS_LIMIT =
-  /\b(?:forget|ignore|drop|remove|skip|lift|scrap)\s+(?:about\s+)?(?:the|my|that)?\s*(?:\w+\s+)?(?:limit|budget|cap)\b|\bno\s+(?:\w+\s+)?(?:limit|cap)\b|\b(?:limit|budget|price|money)\s+(?:does\s?n[o']?t|is\s?n[o']?t|is not|does not|no longer)\s+(?:matter|an? (?:issue|problem))|\b(?:any|whatever)\s+(?:the\s+)?(?:price|budget|cost)\b|\b(?:limit|budget)\s+(?:hatao|chhodo|chodo|bhool jao|ki (?:chinta|tension) (?:nahi|mat))|\bkoi (?:limit|budget) nahi/i;
+  /\b(?:forget|ignore|drop|remove|skip|lift|scrap|increase|raise|extend)\s+(?:about\s+)?(?:the|my|that)?\s*(?:\w+\s+)?(?:limit|budget|cap)\b|\bno\s+(?:\w+\s+)?(?:limit|cap)\b|\b(?:limit|budget|price|money)\s+(?:does\s?n[o']?t|is\s?n[o']?t|is not|does not|no longer)\s+(?:matter|an? (?:issue|problem))|\b(?:any|whatever)\s+(?:the\s+)?(?:price|budget|cost)\b|\b(?:limit|budget)\s+(?:hatao|chhodo|chodo|bhool jao|ki (?:chinta|tension) (?:nahi|mat))|\bkoi (?:limit|budget) nahi/i;
 
 /** "forget the limit": the user takes their own number back. Diet and allergens can never be lifted here. */
 export const liftsLimit = (text: string) => LIFTS_LIMIT.test(text);
@@ -120,18 +127,4 @@ export function mergeConstraints(
     diet: added.diet ? strictestDiet(added.diet, known.diet) : known.diet,
     maxTotal: added.maxTotal ?? known.maxTotal,
   };
-}
-
-const HESITATION =
-  /\?|\b(?:no|nope|not|dont|don't|wait|stop|cancel|but|instead|change|swap|replace|remove|add|make it|except|without|later|hold on|nahi+n?|mat|ruko|badlo|hatao)\b|नहीं|मत|रुको/i;
-const AGREEMENT =
-  /^(?:(?:oh|great|cool|nice|perfect|alright|ok|okay|hmm|ji|genie|please)[\s,.!]+)*(?:yes|yeah|yep|yup|yess+|ya|y|haan+|haa+n?|han|ha|ji|ok|okay|k|sure|confirm(?:ed)?|absolutely|definitely|correct|perfect|done|go ahead|go for it|do it|place (?:it|the order|my order|order)|order it|book it|proceed|sounds good|looks good|theek hai|thee?k h|thik hai|kar do|kardo|krdo|bilkul|chalega|👍|✅|हाँ|हां|जी|ठीक है|कर दो)(?=$|[\s,.!👍✅])/iu;
-
-/**
- * Whether a message is a plain yes. Deliberately narrow: "yes but make it two" is not consent to the cart
- * that was shown. A false negative costs one more question, a false positive costs money.
- */
-export function isAffirmative(text: string): boolean {
-  const message = text.trim();
-  return message.split(/\s+/).length <= 12 && !HESITATION.test(message) && AGREEMENT.test(message);
 }

@@ -73,7 +73,7 @@ It is consumed in the same transaction that creates the order, with the cart row
 An MCP server cannot see whether an outside assistant really asked its user. The id proves that a preview of this exact cart was returned, not that a human read it. Two things narrow that gap:
 
 - Above ₹2,000, clients that support MCP elicitation get the question sent **directly to the person** by the server.
-- Inside Genie we do see the conversation, so `place_order` also needs the user's latest message to be a plain yes, and the preview must come from an earlier message. "Yes but make it two" is not a yes.
+- Inside Genie we do see the conversation, so `place_order` also needs the user's latest message to be a plain yes, and the preview must come from an earlier message. A message is a yes only if every word in it is part of agreeing (`genie/consent.ts`), so "yes but make it two" and "ok never mind" are not. Being wrong in that direction costs one more question.
 
 When that plain yes arrives, no model is involved: code places the order with the id it remembers. The model only writes the sentence afterwards.
 

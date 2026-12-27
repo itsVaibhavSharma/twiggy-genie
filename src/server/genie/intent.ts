@@ -2,7 +2,7 @@
 const EXISTING_ORDER =
   /\b(?:my|the|this|that|last|latest|previous|mera|meri|pichh?la)\s+(?:\w+\s+)?orders?\b|\border\s+(?:status|history|kahan|kidhar|kab)\b/gi;
 const NOT_ORDERING =
-  /\b(?:cancel|track|options|compare|swap|replace|remove|instead)\b|\b(?:don'?t|do not|never|mat|nahi+n?)\s+(?:\w+\s+)?(?:order|get|add|buy|send|want|mangwa\w*|bhej\w*)\b|\b(?:order|mangwa\w*|bhej\w*)\s+(?:mat|nahi+n?)\b/i;
+  /\b(?:cancel|track|options|compare|swap|replace|remove)\b|\b(?:don'?t|do not|never|mat|nahi+n?)\s+(?:\w+\s+)?(?:order|get|add|buy|send|want|mangwa\w*|bhej\w*)\b|\b(?:order|mangwa\w*|bhej\w*)\s+(?:mat|nahi+n?)\b/i;
 /** The message opens by asking for information, so the answer is a list and not a filled cart. */
 const BROWSING =
   /^(?:(?:hey|hi|hello|ok|okay|so|and|genie|please|bhai|yaar)[\s,!]+)*(?:(?:can|could|will|would) you (?:please )?)?(?:what|which|where|when|who|why|how|is|are|do|does|did|any|show|list|find|search|browse|suggest|recommend|tell|kya|kaunsa|kahan|kaise|kitna|dikhao|batao)\b/i;

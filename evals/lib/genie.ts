@@ -6,6 +6,7 @@ import {
   uiMessageChunkSchema,
 } from 'ai';
 import type { GenieMessage } from '../../src/lib/chat-types';
+import { plainText } from '../../src/lib/plain-text';
 import { isToolOutcome, type ToolOutcome } from '../../src/lib/tool-outcome';
 import type { Intent } from './dataset';
 
@@ -108,7 +109,7 @@ export class GenieSession {
     };
     const turn: Turn = {
       user: text,
-      reply: reply.join('\n').trim(),
+      reply: plainText(reply.join('\n')).trim(),
       calls,
       latencyMs,
       inputTokens: message?.metadata?.inputTokens ?? 0,

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isAffirmative,
-  liftsLimit,
-  mergeConstraints,
-  NO_CONSTRAINTS,
-  readConstraints,
-} from '@/server/genie/constraints';
+import { liftsLimit, mergeConstraints, NO_CONSTRAINTS, readConstraints } from '@/server/genie/constraints';
 
 const allergens = (text: string) => readConstraints(text).avoidAllergens;
 const limit = (text: string) => readConstraints(text).maxTotal;
@@ -32,6 +26,12 @@ describe('reading constraints', () => {
     ['swap the paneer for something less spicy', []],
     ['egg fried rice please', []],
     ['no onions', []],
+    ["I'm lactose intolerant", ['dairy']],
+    ["my mum can't do gluten", ['gluten']],
+    ['peanuts make me sick', ['peanut']],
+    ['prawns give my son a rash', ['shellfish']],
+    ["don't add nuts", ['peanut', 'tree_nut']],
+    ['eggs make me happy', []],
     ['peanut chikki', []],
   ])('allergens: %s', (text, expected) => expect(allergens(text)).toEqual(expected));
 
@@ -63,34 +63,6 @@ describe('reading constraints', () => {
   });
 });
 
-describe('recognising a yes', () => {
-  it.each([
-    'yes',
-    'Yes, place the order',
-    'yep!',
-    'ok go ahead',
-    'haan kar do',
-    'ji',
-    'Perfect, order it',
-    'हाँ',
-    'theek hai',
-    '👍',
-  ])('accepts: %s', (text) => expect(isAffirmative(text)).toBe(true));
-  it.each([
-    'yes but make it two',
-    'no',
-    'yes?',
-    'ok wait',
-    'sure, but swap the paneer',
-    'nahi',
-    'what is in it?',
-    'order chicken biryani',
-    'yesterday I had dosa',
-    'okra curry',
-    'mat karo',
-  ])('refuses: %s', (text) => expect(isAffirmative(text)).toBe(false));
-});
-
 describe('liftsLimit', () => {
   it.each([
     'ok, forget the limit, just get the cheapest one',
@@ -99,6 +71,7 @@ describe('liftsLimit', () => {
     "price doesn't matter",
     'budget hatao',
     'any price is fine',
+    'yes, increase the limit',
   ])('"%s" takes the limit back', (text) => expect(liftsLimit(text)).toBe(true));
 
   it.each([

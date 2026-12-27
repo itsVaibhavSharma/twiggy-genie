@@ -102,6 +102,16 @@ describe('a model that tries to skip the user', () => {
     expect(await placedOrders(userId)).toHaveLength(1);
   });
 
+  it('does not take "ok don’t" for a yes, however the apostrophe was typed', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    await say('a mysore masala dosa', [{ call: 'add_to_cart', args: { dish_id: 'D0001' } }]);
+    await say('ok don’t', [{ say: 'Alright.' }]);
+    expect(await placedOrders(userId)).toHaveLength(0);
+    await say('I can’t eat peanuts', [{ say: 'Noted.' }]);
+    expect(seenPrompts[0]).toContain('allergies: peanut');
+  });
+
   it('needs two yeses above ₹2,000', async () => {
     const userId = await makeUser();
     const say = chat(userId);
