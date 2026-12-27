@@ -4,6 +4,7 @@ import { Copyable } from '@/components/copy';
 import { Spice, VegMark } from '@/components/food';
 import { buttonClass, cx, Logo } from '@/components/ui';
 import { rupees } from '@/lib/domain';
+import { REPOSITORY } from '@/lib/links';
 import { currentUser } from '@/server/auth/session';
 import { mcpUrl } from '@/server/mcp/http';
 
@@ -40,9 +41,14 @@ export default async function LandingPage() {
       <div className="bg-leaf text-on-leaf">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-8">
           <Logo />
-          <Link href="/login" className="min-h-11 content-center font-semibold hover:text-haldi">
-            Log in
-          </Link>
+          <nav aria-label="Main" className="flex gap-6 font-semibold">
+            <Link href="/walkthrough" className="min-h-11 content-center hover:text-haldi">
+              Walkthrough
+            </Link>
+            <Link href="/login" className="min-h-11 content-center hover:text-haldi">
+              Log in
+            </Link>
+          </nav>
         </header>
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-10 pb-20 sm:px-8 lg:grid-cols-[1.25fr_1fr] lg:pt-16 lg:pb-28">
           <div>
@@ -112,13 +118,24 @@ export default async function LandingPage() {
               in, and ask for food. Your cart and orders stay in step with this site.
             </p>
           </div>
-          <Copyable value={mcpUrl().href} label="MCP address" />
+          <div>
+            <Copyable value={mcpUrl().href} label="MCP address" />
+            <Link
+              href="/walkthrough"
+              className="mt-3 inline-block min-h-11 content-center font-semibold text-link underline underline-offset-4"
+            >
+              See it work in your browser first
+            </Link>
+          </div>
         </section>
       </main>
 
       <footer className="border-line border-t px-4 py-8 text-center text-muted">
         A demo with 120 restaurants in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. No real food, no
-        real money.
+        real money.{' '}
+        <a href={REPOSITORY} className="text-link underline underline-offset-4">
+          Source on GitHub
+        </a>
       </footer>
     </>
   );
