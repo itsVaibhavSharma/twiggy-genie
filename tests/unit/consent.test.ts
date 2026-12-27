@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAffirmative } from '@/server/genie/consent';
+import { isAffirmative, turnsDown } from '@/server/genie/consent';
 
 describe('isAffirmative', () => {
   it.each([
@@ -107,4 +107,27 @@ describe('isAffirmative', () => {
     isAffirmative(`${'kar do '.repeat(11)}x`);
     expect(performance.now() - startedAt).toBeLessThan(50);
   });
+});
+
+describe('turnsDown', () => {
+  it.each([
+    'ok never mind',
+    'no',
+    'no thanks',
+    'leave it',
+    'not now',
+    'nahi, abhi nahi',
+    'cancel it',
+    "don't order it",
+    'rehne do yaar',
+  ])('"%s" says no', (text) => expect(turnsDown(text)).toBe(true));
+
+  it.each([
+    'yes',
+    'no onions',
+    'no, make it two',
+    'not too spicy',
+    'cancel my last order',
+    'remove the rice',
+  ])('"%s" asks for something else', (text) => expect(turnsDown(text)).toBe(false));
 });

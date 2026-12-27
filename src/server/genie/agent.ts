@@ -24,7 +24,7 @@ import { mcpInternalUrl } from '@/server/core/env';
 import { AppError } from '@/server/core/errors';
 import { logger } from '@/server/core/logger';
 import { clarifyingQuestion } from './clarify';
-import { isAffirmative } from './consent';
+import { isAffirmative, turnsDown } from './consent';
 import { type ConversationConstraints, liftsLimit, mergeConstraints, readConstraints } from './constraints';
 import { directCall } from './direct-call';
 import { asksToOrder } from './intent';
@@ -142,6 +142,7 @@ export async function runTurn({ userId, conversationId, signal, ...input }: Turn
   const ordering = asksToOrder(text);
   const state = stateBlock({
     ordering,
+    declined: cart.lines.length > 0 && turnsDown(text),
     language,
     profile,
     cart,

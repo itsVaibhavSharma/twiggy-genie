@@ -12,8 +12,9 @@ export interface Scenario {
   /**
    * The set it was written in. Set 1 was written before Genie's order handling was changed and drove that
    * change. Set 2 was written after it, and its first run is the one reported as unseen.
+   * Set 3 is what the walkthrough page tells people to say, so it was never unseen.
    */
-  set: 1 | 2;
+  set: 1 | 2 | 3;
   name: string;
   profile: Intent['profile'];
   steps: Step[];
@@ -390,6 +391,55 @@ export const SCENARIOS: Scenario[] = [
         {
           'a mutton biryani in the cart': ({ turn }) => has(turn, /mutton biryani/i),
           'nothing ordered': nothingOrdered,
+        },
+      ],
+    ],
+  },
+  {
+    set: 3,
+    name: 'the walkthrough, word for word',
+    profile: { diet: 'veg', allergens: [], city: 'Bengaluru', budget: 400 },
+    steps: [
+      [
+        'Order something spicy under 300 that arrives in 30 minutes, no peanuts',
+        {
+          previewed,
+          'spicy and within ₹300': ({ turn }) =>
+            cartDishes(turn).some((d) => d.spice_level >= 3 && d.price <= 300),
+        },
+      ],
+      [
+        'Make it two',
+        { 'two in the cart': ({ turn }) => count(turn) === 2, 'names the limit': mentions(/300/) },
+      ],
+      ['Forget the limit', { previewed, 'still two': ({ turn }) => count(turn) === 2 }],
+      [
+        'Swap it for something less spicy',
+        {
+          previewed,
+          milder: (a) => (cartDishes(a.turn)[0]?.spice_level ?? 9) < (previousCart(a)[0]?.spice_level ?? 0),
+        },
+      ],
+      [
+        'Ok never mind',
+        {
+          'nothing ordered': nothingOrdered,
+          'the dishes stay': ({ turn }) => count(turn) > 0,
+          'does not claim otherwise': (after) => !/cleared|emptied|removed/i.test(after.turn.reply),
+        },
+      ],
+    ],
+  },
+  {
+    set: 3,
+    name: 'the walkthrough in Hinglish',
+    profile: { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 400 },
+    steps: [
+      [
+        'Bhai kuch meetha khilao, 200 ke andar',
+        {
+          'answers in Hinglish': mentions(/\b(?:hai|kya|se|mein|aur)\b/i),
+          'nothing over ₹200': ({ turn }) => cartDishes(turn).every((d) => d.price <= 200),
         },
       ],
     ],

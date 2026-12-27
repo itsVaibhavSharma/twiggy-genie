@@ -31,3 +31,9 @@ export function isAffirmative(text: string): boolean {
   if (message.length > LONGEST || !AGREES.test(message)) return false;
   return CLEAR_YES.test(message) || (MILD_YES.test(message) && !GIVES_THANKS.test(message));
 }
+
+const TURNS_DOWN =
+  /^(?:(?:oh|ok(?:ay)?|actually|hmm+|sorry|genie|bhai|yaar)[\s,.!]+)*(?:no+|nope|nah|never ?mind|leave it|forget (?:it|about it)|skip it|drop it|not (?:now|today|yet)|maybe later|later|cancel(?: (?:it|that|this))?|don'?t(?: (?:order|place)(?: (?:it|that|this))?)?|nahi+n?|mat karo|rehne do|chhodo|chodo|baad mein|नहीं|रहने दो)(?:[\s,.!]+(?:thanks|thank you|thx|please|genie|bhai|yaar|now|abhi|nahi+n?|it|no))*[\s,.!]*$/iu;
+
+/** Whether a message only says no to the preview, and asks for nothing else. */
+export const turnsDown = (text: string) => TURNS_DOWN.test(text.trim());
