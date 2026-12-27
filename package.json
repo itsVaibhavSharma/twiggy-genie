@@ -22,6 +22,7 @@
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx src/server/db/setup.ts",
     "evals": "tsx evals/run.ts",
+    "evals:chat": "tsx evals/conversations.ts",
     "evals:traps": "tsx evals/traps.ts"
   },
   "dependencies": {

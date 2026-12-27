@@ -105,7 +105,8 @@ function summarise(results: Result[]) {
     },
     tokensPerTask: { input: input / results.length, output: output / results.length },
     hostedUsdPerTask: hostedUsd / results.length,
-    models: [...new Set(turns.map((turn) => turn.model))],
+    // Turns that code answers alone report no model of their own.
+    models: [...new Set(turns.map((turn) => turn.model))].filter((model) => model !== 'direct'),
   };
 }
 
