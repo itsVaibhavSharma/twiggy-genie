@@ -89,7 +89,42 @@ The app listens on localhost only. Set `APP_URL` to the public address, set `TRU
 
 ## Eval results
 
-EVAL_RESULTS
+Measured on the deployed build with Qwen3.6-35B-A3B on one DGX Spark. The graders read the raw dataset and share no code with the app's safety policy. Full transcripts are in [evals/results](evals/results).
+
+**The 40 sample intents**, played by a scripted user who answers questions and says yes or no:
+
+| Measure                      | Result                                       |
+| ---------------------------- | -------------------------------------------- |
+| Task success                 | 39 of 40 (98%)                               |
+| Constraint violations        | 1, explained below                           |
+| Orders placed                | 34                                           |
+| Tool calls per task          | 3.8                                          |
+| User turns per task          | 2.6                                          |
+| Latency per turn (p50 / p95) | 12.2 s / 26.2 s, with three chats at a time  |
+| Tokens per task (in / out)   | 22,037 / 277                                 |
+| Cost per task                | ₹0 self-hosted, $0.0029 at hosted list price |
+
+**Other suites:** 15 of 15 MCP trap tasks, which need no model, and 22 of 22 multi-turn conversations.
+
+### How to read these numbers
+
+- **We tuned Genie while looking at the 40 intents.** For a fairer view we wrote conversations it had never seen, in two sets. The first runs scored **5 of 12** and **7 of 10**. The 22 of 22 above is after fixing what they showed, so it measures regressions and not new situations.
+- **The remaining failure is intent 34**, "a dessert under 150" in Hyderabad, where nothing safe costs that little. Genie says so and offers dishes from ₹184. Our scripted user picks one, is told it is ₹34 over the limit, and says to go ahead. We think that is right, but the limit was exceeded, so it counts as a violation.
+- **Latency is pessimistic.** The GPU was running at about a third of its normal clock because of a hardware fault. One chat at a time took 5 to 10 s per turn.
+- Answers vary between runs. Expect a task or two of difference.
+
+### One failure and what we changed
+
+Asked for "something nice", Genie recommended restaurants that do not exist. It had answered without calling a tool, and our grader passed it because it only checked that no order was placed. Now the first step of a conversation must be a tool call, code writes the question when there is nothing to search on, and the grader flags any price that no tool returned.
+
+The unseen conversations, and reading their transcripts closely, led to more changes like it:
+
+| What went wrong                                                                   | What changed                                                                       |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| "Order pav bhaji" got a list of options                                           | Code recognises an order request, and the model has to act on the match it finds   |
+| That fix then put a biryani in the cart of someone who could not have prawn curry | A dish that only came up as an alternative cannot be added until the user picks it |
+| "ok never mind" counted as a yes                                                  | Every word of a message must be part of agreeing, or it is not consent             |
+| "I can’t eat peanuts", typed on a phone, was not read as an allergy               | Curly apostrophes are normalised before anything reads the message                 |
 
 ## Tests
 
@@ -98,9 +133,10 @@ npm test                  # unit and integration tests, on an in-process Postgre
 npm run test:e2e          # the shop in a real browser, desktop and phone (needs a running server)
 npm run evals:traps       # 15 MCP ordering tasks with traps (needs a running server, no model)
 npm run evals             # the 40 sample intents through Genie (needs a running server and a model)
+npm run evals:chat        # 22 multi-turn conversations through Genie (the same)
 ```
 
-Add `-- --url https://…` to either eval to run it against another deployment.
+Add `-- --url https://…` to any eval to run it against another deployment.
 
 ## Beyond the brief
 
