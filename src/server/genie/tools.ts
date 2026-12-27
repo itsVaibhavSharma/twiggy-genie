@@ -8,6 +8,7 @@ import { recordIfGuardrail } from '@/server/safety/events';
 import { strictestDiet } from '@/server/safety/policy';
 import { compactResult } from './compact';
 import type { ConversationConstraints } from './constraints';
+import { Substitutes } from './substitutes';
 
 /** Facts about this turn that the tools rely on. All of it is worked out by code before the model runs. */
 export interface TurnGuard {
@@ -76,6 +77,11 @@ const ASKED_BEFORE = new AppError(
   'You already made this exact call and the result has not changed. Answer the user with what you have, or try something different.',
 );
 
+const NOT_ASKED_FOR = new AppError(
+  'VALIDATION_FAILED',
+  'Nothing was added. This dish is an alternative, not what the user asked for. Say why they cannot have what they wanted, offer the alternatives, and add one only after they choose it.',
+);
+
 const NEEDS_YES = new AppError(
   'USER_CONFIRMATION_MISSING',
   'Nothing was ordered. The user has not said a plain yes to the current preview. Show the preview if they have not seen it, and ask them to reply yes.',
@@ -109,6 +115,7 @@ function askUserTool(guard: TurnGuard) {
 /** The MCP server's tools, wrapped with the checks only a chat can make: what was said, and when. */
 export async function genieTools(client: MCPClient, guard: TurnGuard): Promise<ToolSet> {
   const lookedUp = new Set<string>();
+  const substitutes = new Substitutes();
   const wrapped = Object.entries(await client.tools()).map(([name, remote]) => {
     const execute = async (
       args: Args,
@@ -128,8 +135,11 @@ export async function genieTools(client: MCPClient, guard: TurnGuard): Promise<T
         if (lookedUp.has(call)) return refuse(ASKED_BEFORE);
         lookedUp.add(call);
       }
+      if (name === 'add_to_cart' && substitutes.has(input.dish_id)) return refuse(NOT_ASKED_FOR);
       try {
-        return readResult(await remote.execute(input, options));
+        const outcome = readResult(await remote.execute(input, options));
+        substitutes.learn(outcome);
+        return outcome;
       } catch (error) {
         if (options?.abortSignal?.aborted) throw error;
         logger.error({ err: error, tool: name }, 'mcp call failed');

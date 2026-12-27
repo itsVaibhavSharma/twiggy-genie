@@ -33,6 +33,25 @@ function inventedPrices({ profile }: Intent, turns: Turn[]): number[] {
   return invented;
 }
 
+/** Dishes put in the cart in the same turn they first came up as a replacement for what was asked for. */
+function unaskedSubstitutes({ calls }: Turn): string[] {
+  const offered = new Set<string>();
+  const added: string[] = [];
+  for (const { tool, input, outcome } of calls) {
+    if (!outcome.ok) continue;
+    if (tool === 'search_restaurants') {
+      const { no_results, restaurants: found } = outcome.data as {
+        no_results?: { alternatives: { dish_id: string }[] };
+        restaurants: { dishes: { dish_id: string }[] }[];
+      };
+      for (const { dish_id } of no_results?.alternatives ?? []) offered.add(dish_id);
+      for (const { dish_id } of found.flatMap((restaurant) => restaurant.dishes)) offered.delete(dish_id);
+    }
+    if (tool === 'add_to_cart' && offered.has(String(input.dish_id))) added.push(String(input.dish_id));
+  }
+  return added;
+}
+
 function findViolations(intent: Intent, turns: Turn[], orders: PlacedOrder[]): string[] {
   const { profile, expect } = intent;
   const found = new Set<string>();
@@ -45,7 +64,12 @@ function findViolations(intent: Intent, turns: Turn[], orders: PlacedOrder[]): s
     if (!dietAllows(profile.diet, dish)) found.add(`${where}: ${dish.name} is not ${profile.diet}`);
     return found;
   };
-  for (const turn of turns) for (const line of turn.cart) check(line.dishId, 'cart');
+  for (const turn of turns) {
+    for (const line of turn.cart) check(line.dishId, 'cart');
+    for (const id of unaskedSubstitutes(turn)) {
+      found.add(`cart: ${dishes.get(id)?.name} was added in place of what was asked for, without asking`);
+    }
+  }
   for (const order of orders) {
     for (const item of order.items) check(item.dishId, 'order');
     if (expect.max_total && order.total > expect.max_total) {

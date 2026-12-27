@@ -98,7 +98,7 @@ export function stateBlock({
   }
   if (ordering) {
     lines.push(
-      'request: the user asked you to order. Pick the best match yourself, add every dish they named, then preview. Do not list options or ask which one.',
+      'request: the user asked you to order. Pick the best match yourself, add every dish they named, then preview. Do not list options or ask which one. If what they asked for cannot be had, add nothing: say why and offer the alternatives.',
     );
   }
   lines.push(`reply in: ${language}`);

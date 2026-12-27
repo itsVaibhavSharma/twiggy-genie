@@ -217,6 +217,22 @@ it('survives a model that writes prose where a tool call was required', async ()
   expect(text).not.toContain('def sort');
 });
 
+it('offers a substitute, but does not add one the user has not chosen', async () => {
+  const userId = await makeUser({ city: 'Chennai', diet: 'nonveg', allergens: ['shellfish'] });
+  const say = chat(userId);
+  let alternative = '';
+  const { calls } = await say('I want prawn curry', (step, { prompt }) => {
+    if (step === 0) return { call: 'search_restaurants', args: { query: 'prawn curry' } };
+    alternative = JSON.stringify(prompt).match(/alternatives to offer:.*?(D\d{4})/)?.[1] ?? 'missing';
+    return step === 1 ? { call: 'add_to_cart', args: { dish_id: alternative } } : { say: 'Try this?' };
+  });
+  expect(calls.map((call) => code(call.outcome))).toEqual(['OK', 'VALIDATION_FAILED']);
+  expect((await loadCart(userId)).lines).toHaveLength(0);
+
+  const chosen = await say('ok, that one', [{ call: 'add_to_cart', args: { dish_id: alternative } }]);
+  expect(chosen.first).toMatchObject({ ok: true });
+});
+
 it('does not run the same lookup twice in one turn', async () => {
   const say = chat(await makeUser({ diet: 'veg' }));
   const search = { call: 'search_restaurants', args: { query: 'butter chicken' } };
