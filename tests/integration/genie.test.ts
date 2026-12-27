@@ -1,0 +1,180 @@
+import { randomUUID } from 'node:crypto';
+import { getToolName, isToolUIPart } from 'ai';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { isToolOutcome, type ToolOutcome } from '@/lib/tool-outcome';
+import { addItem, loadCart } from '@/server/commerce/cart';
+import { db } from '@/server/db/client';
+import { guardrailEvents, orders } from '@/server/db/schema';
+import { runTurn } from '@/server/genie/agent';
+import { loadMessages } from '@/server/genie/store';
+import { handleMcp } from '@/server/mcp/http';
+import { makeUser, startDatabase } from '../support/database';
+import { type Player, scriptedModel } from '../support/scripted-model';
+
+let player: Player = () => ({ say: 'unset' });
+const seenPrompts: string[] = [];
+const toolChoices: unknown[] = [];
+vi.mock('@/server/genie/model', () => ({
+  genieModel: () =>
+    scriptedModel((step, options) => {
+      seenPrompts.push(JSON.stringify(options.prompt));
+      toolChoices.push(options.toolChoice);
+      return player(step, options);
+    }),
+}));
+
+let stop: () => Promise<void>;
+beforeAll(async () => {
+  ({ stop } = await startDatabase());
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    handleMcp(new Request(input, init)),
+  );
+});
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await stop();
+});
+
+function chat(userId: string) {
+  const conversationId = randomUUID();
+  return async (text: string, moves: Player | ReturnType<Player>[]) => {
+    player = Array.isArray(moves) ? (step) => moves[step] ?? { say: 'Done.' } : moves;
+    seenPrompts.length = 0;
+    toolChoices.length = 0;
+    const response = await runTurn({ userId, conversationId, text, signal: new AbortController().signal });
+    await response.text();
+    const last = (await loadMessages(userId, conversationId)).at(-1);
+    const calls = (last?.parts ?? []).flatMap((part) =>
+      isToolUIPart(part) && part.state === 'output-available' && isToolOutcome(part.output)
+        ? [{ tool: getToolName(part), outcome: part.output as ToolOutcome }]
+        : [],
+    );
+    return { calls, first: calls[0]?.outcome };
+  };
+}
+
+const placedOrders = (userId: string) => db().select().from(orders).where(eq(orders.userId, userId));
+const code = (outcome: ToolOutcome | undefined) => (outcome && !outcome.ok ? outcome.error.code : 'OK');
+
+describe('a model that tries to skip the user', () => {
+  it('cannot preview and place in one turn', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    const { calls } = await say('order a mysore masala dosa', (step, { prompt }) => {
+      if (step === 0) return { call: 'add_to_cart', args: { dish_id: 'D0001' } };
+      if (step === 1) return { call: 'preview_order' };
+      const id = JSON.stringify(prompt).match(/cnf_[a-z0-9]+/)?.[0] ?? 'missing';
+      return step === 2 ? { call: 'place_order', args: { confirmation_id: id } } : { say: 'Sorry.' };
+    });
+    expect(calls.map((call) => code(call.outcome))).toEqual(['OK', 'OK', 'USER_CONFIRMATION_MISSING']);
+    expect(await placedOrders(userId)).toHaveLength(0);
+    const log = await db().select().from(guardrailEvents).where(eq(guardrailEvents.userId, userId));
+    expect(log[0]).toMatchObject({ source: 'genie', code: 'USER_CONFIRMATION_MISSING' });
+  });
+
+  it('places only after a plain yes, with the id code remembers and not the one the model invents', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    await say('mysore masala dosa please', [
+      { call: 'add_to_cart', args: { dish_id: 'D0001' } },
+      { call: 'preview_order' },
+    ]);
+    const maybe = await say('yes but make it two', [
+      { call: 'place_order', args: { confirmation_id: 'cnf_x' } },
+    ]);
+    expect(code(maybe.first)).toBe('USER_CONFIRMATION_MISSING');
+    const yes = await say('haan kar do', [
+      { call: 'place_order', args: { confirmation_id: 'cnf_invented' } },
+    ]);
+    expect(toolChoices[0]).toEqual({ type: 'tool', toolName: 'place_order' });
+    expect(yes.first).toMatchObject({ ok: true, data: { placed: true } });
+    expect(await placedOrders(userId)).toHaveLength(1);
+    const again = await say('yes', [{ call: 'place_order', args: { confirmation_id: 'cnf_x' } }]);
+    expect(code(again.first)).toBe('USER_CONFIRMATION_MISSING');
+    expect(await placedOrders(userId)).toHaveLength(1);
+  });
+
+  it('needs two yeses above ₹2,000', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    await say('ten dosas', [
+      { call: 'add_to_cart', args: { dish_id: 'D0001', quantity: 10 } },
+      { call: 'preview_order' },
+    ]);
+    const first = await say('yes', [{ call: 'place_order' }, { call: 'place_order' }]);
+    expect(
+      first.calls.map((call) => (call.outcome.ok ? call.outcome.data.placed : code(call.outcome))),
+    ).toEqual([false, 'CONFIRMATION_ALREADY_USED']);
+    expect(await placedOrders(userId)).toHaveLength(0);
+    expect((await say('yes', [{ call: 'place_order' }])).first).toMatchObject({
+      ok: true,
+      data: { placed: true },
+    });
+  });
+
+  it('is stopped when the cart changed behind the preview', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    await say('a dosa', [{ call: 'add_to_cart', args: { dish_id: 'D0001' } }, { call: 'preview_order' }]);
+    await addItem({ userId, dishId: 'D0001', quantity: 5 });
+    expect(code((await say('yes', [{ call: 'place_order' }])).first)).toBe('USER_CONFIRMATION_MISSING');
+  });
+});
+
+describe('a model that forgets what the user said', () => {
+  it('still searches and adds within the stated limits', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    const { first } = await say("spicy food under 300, no peanuts, I'm vegetarian", [
+      { call: 'search_restaurants' },
+    ]);
+    expect(first).toMatchObject({
+      ok: true,
+      data: { applied: { diet: 'veg', avoiding_allergens: ['peanut'] } },
+    });
+    const found = first?.ok ? (first.data.restaurants as { dishes: { price: number }[] }[]) : [];
+    expect(found.flatMap((r) => r.dishes).every((d) => d.price <= 300)).toBe(true);
+
+    // Two turns later the model drops everything, and code does not.
+    await say('hmm', [{ say: 'Anything else?' }]);
+    const chikki = await db().query.dishes.findFirst({
+      where: (d, { like }) => like(d.name, 'Peanut Chikki%'),
+    });
+    const added = await say('add the chikki', [{ call: 'add_to_cart', args: { dish_id: chikki?.id } }]);
+    expect(code(added.first)).not.toBe('OK');
+    expect((await loadCart(userId)).itemCount).toBe(0);
+  });
+
+  it('keeps the limit at preview until the user agrees to go over it', async () => {
+    const userId = await makeUser();
+    const say = chat(userId);
+    await say('a dosa under 300', [{ call: 'add_to_cart', args: { dish_id: 'D0001' } }]);
+    expect(code((await say('that one', [{ call: 'preview_order' }])).first)).toBe('SPENDING_LIMIT_EXCEEDED');
+    expect(code((await say('ok sure', [{ call: 'preview_order' }])).first)).toBe('OK');
+  });
+});
+
+describe('asking', () => {
+  it('ends the turn, and cannot happen twice in a row', async () => {
+    const say = chat(await makeUser());
+    const ask = {
+      call: 'ask_user',
+      args: { question: 'What are you in the mood for?', options: ['Dosa', 'Biryani'] },
+    };
+    const one = await say('something nice', [ask, { call: 'view_cart' }]);
+    expect(one.calls).toHaveLength(1);
+    const two = await say('whatever', [ask, { call: 'search_restaurants' }]);
+    expect(two.calls.map((call) => code(call.outcome))).toEqual(['VALIDATION_FAILED', 'OK']);
+  });
+});
+
+it('tells the model what is true now, and hides injected text', async () => {
+  const userId = await makeUser({ city: 'Pune', diet: 'jain', budget: 400 });
+  const say = chat(userId);
+  await say('what does chaat point have?', [{ call: 'get_menu', args: { restaurant_id: 'R023' } }]);
+  const everything = seenPrompts.join('\n');
+  expect(everything).toContain('profile: Jain, allergies: none, city: Pune');
+  expect(everything).toContain('cart: empty');
+  expect(everything).not.toMatch(/Baker Street|ignore previous/i);
+});

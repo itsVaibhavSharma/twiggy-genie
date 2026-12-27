@@ -1,0 +1,61 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Order food from any AI assistant, over MCP. Twiggy commerce backend, MCP server and Genie web agent.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "db:setup": "tsx src/server/db/setup.ts",
+    "evals": "tsx evals/run.ts",
+    "evals:traps": "tsx evals/traps.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/groq": "^4.0.102",
+    "@ai-sdk/mcp": "^2.0.122",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@ai-sdk/provider": "^4.0.43",
+    "@ai-sdk/react": "^4.0.217",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@node-rs/argon2": "^2.2.2",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.21",
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
+    "next": "^16.5.3",
+    "pino": "^10.4.0",
+    "postgres": "^4.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@electric-sql/pglite": "^0.6.4",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
