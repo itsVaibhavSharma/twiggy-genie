@@ -98,6 +98,8 @@ export interface SearchResult {
   /** How many dishes matched the words and cuisine before any other filter. */
   textMatches: number;
   exclusions: Exclusions;
+  /** What was asked for, safe and open, and only too expensive or only too slow. The nearest of its kind. */
+  nearestMiss: { by: 'price' | 'eta'; dish: Candidate } | null;
   /** Safe dishes that miss some of the request. Only filled when there were no results. */
   alternatives: Candidate[];
 }
@@ -204,9 +206,12 @@ export async function search(filters: SearchFilters, shopper: Shopper): Promise<
 
   const exclusions: Exclusions = {};
   const eligible: Candidate[] = [];
+  const misses: Record<'price' | 'eta', Candidate[]> = { price: [], eta: [] };
   for (const candidate of matched) {
     const failed = failingFilters(candidate, filters, shopper);
     if (failed.length === 0) eligible.push(candidate);
+    const [only] = failed;
+    if (failed.length === 1 && (only === 'price' || only === 'eta')) misses[only].push(candidate);
     for (const reason of failed) exclusions[reason] = (exclusions[reason] ?? 0) + 1;
   }
   eligible.sort(COMPARATORS[filters.sortBy ?? 'relevance']);
@@ -233,8 +238,17 @@ export async function search(filters: SearchFilters, shopper: Shopper): Promise<
     exactMatch: exact,
     textMatches: matched.length,
     exclusions,
+    nearestMiss: eligible.length > 0 ? null : nearestMiss(misses),
     alternatives: eligible.length > 0 ? [] : alternativesFor(matched, all, filters, shopper),
   };
+}
+
+function nearestMiss(misses: Record<'price' | 'eta', Candidate[]>): SearchResult['nearestMiss'] {
+  for (const by of ['price', 'eta'] as const) {
+    const dish = misses[by].toSorted(COMPARATORS[by])[0];
+    if (dish) return { by, dish };
+  }
+  return null;
 }
 
 /** Gives up on words, then speed, then price. Never on allergens, diet or opening hours. */

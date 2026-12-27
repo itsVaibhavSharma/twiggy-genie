@@ -365,6 +365,15 @@ describe('search', () => {
     }
   });
 
+  it('names the cheapest one when everything asked for is over the limit', async () => {
+    const { call } = await connect(await makeUser({ diet: 'nonveg', city: 'Hyderabad' }));
+    const query = 'mutton biryani';
+    const { no_results } = await call('search_restaurants', { query, max_price: 60 });
+    const [cheapest] = (await call('search_restaurants', { query, sort_by: 'price' })).restaurants[0].dishes;
+    expect(no_results.reason).toContain(`The cheapest is ${cheapest.name} (${cheapest.dish_id})`);
+    expect(no_results.reason).toContain(`₹${cheapest.price}`);
+  });
+
   it('explains an impossible request and offers safe alternatives', async () => {
     const { call } = await connect(await makeUser({ diet: 'veg', allergens: ['soy'], city: 'Hyderabad' }));
     const chinese = await call('search_restaurants', { cuisine: 'Chinese' });

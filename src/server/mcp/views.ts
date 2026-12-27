@@ -77,7 +77,11 @@ function noResultsReason(
   const reasons = (Object.entries(result.exclusions) as [keyof Exclusions, number][])
     .sort(([, a], [, b]) => b - a)
     .map(([reason, count]) => `${count} ${EXCLUSION_TEXT[reason]}`);
-  return `${result.textMatches} dishes in ${shopper.city} match ${subject}, but none can be offered: ${reasons.join('; ')}.${
+  const { nearestMiss } = result;
+  const nearest = nearestMiss
+    ? ` The ${nearestMiss.by === 'price' ? 'cheapest' : 'fastest'} is ${nearestMiss.dish.dish.name} (${nearestMiss.dish.dish.id}) from ${nearestMiss.dish.restaurant.name}: ${rupees(nearestMiss.dish.dish.price)}, ${nearestMiss.dish.etaMinutes} min, which is over the limit. Offer it only as that.`
+    : '';
+  return `${result.textMatches} dishes in ${shopper.city} match ${subject}, but none can be offered: ${reasons.join('; ')}.${nearest}${
     result.exclusions.diet && shopper.diet !== 'nonveg'
       ? ` The user is on a ${DIET_LABELS[shopper.diet].toLowerCase()} diet. Only they can change that, in Twiggy's Settings, not in this chat.`
       : ''
